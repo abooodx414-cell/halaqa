@@ -1,6 +1,10 @@
-var V="halaqa-v1",F=["./","./index.html","./manifest.json","./icon-192.png"];
-self.addEventListener("install",function(e){e.waitUntil(caches.open(V).then(function(c){return c.addAll(F)}).then(function(){return self.skipWaiting()}))});
+var V="halaqa-v5",F=["./","./index.html","./manifest.json","./icon-192.png"],B="https://www.gstatic.com/firebasejs/10.14.1/",G=[B+"firebase-app.js",B+"firebase-auth.js",B+"firebase-firestore.js"];
+function grab(c,u,seen){if(seen[u])return Promise.resolve();seen[u]=1;return fetch(u).then(function(r){if(!r.ok)throw 0;return c.put(u,r.clone()).then(function(){return r.text()})}).then(function(t){var re=/(?:from|import)\s*["']([^"']+\.js)["']/g,m,p=[];while((m=re.exec(t))){try{var x=new URL(m[1],u).href;if(x.indexOf("https://www.gstatic.com/")==0)p.push(x)}catch(e){}}return Promise.all(p.map(function(x){return grab(c,x,seen)}))})}
+function warm(){return caches.open(V).then(function(c){var s={};return Promise.all(G.map(function(u){return grab(c,u,s)}))}).catch(function(){})}
+self.addEventListener("install",function(e){e.waitUntil(caches.open(V).then(function(c){return c.addAll(F)}).then(function(){return warm()}).then(function(){return self.skipWaiting()}))});
 self.addEventListener("activate",function(e){e.waitUntil(caches.keys().then(function(k){return Promise.all(k.filter(function(x){return x!=V}).map(function(x){return caches.delete(x)}))}).then(function(){return self.clients.claim()}))});
-self.addEventListener("fetch",function(e){var r=e.request;if(r.method!="GET")return;var u=new URL(r.url);
- if(u.origin==location.origin){e.respondWith(fetch(r).then(function(x){var c=x.clone();caches.open(V).then(function(h){h.put(r,c)});return x}).catch(function(){return caches.match(r).then(function(m){return m||caches.match("./index.html")})}));return}
- if(u.hostname=="www.gstatic.com"){e.respondWith(caches.match(r).then(function(m){return m||fetch(r).then(function(x){var c=x.clone();caches.open(V).then(function(h){h.put(r,c)});return x})}))}});
+self.addEventListener("message",function(e){if(e.data=="warm")e.waitUntil(warm());if(e.data=="check"&&e.ports[0]){var p=e.ports[0];e.waitUntil(Promise.all(["./index.html"].concat(G).map(function(u){return caches.match(u,{ignoreVary:true,ignoreSearch:true})})).then(function(a){p.postMessage(a.every(function(x){return !!x}))}).catch(function(){p.postMessage(false)}))}});
+function upd(r){return fetch(r).then(function(x){if(x&&x.ok){var c=x.clone();caches.open(V).then(function(h){h.put(r,c)})}return x})}
+self.addEventListener("fetch",function(e){var r=e.request;if(r.method!="GET")return;var u=new URL(r.url);if(u.origin==location.origin&&u.search)return;
+ if(u.origin==location.origin){e.respondWith(caches.match(r,{ignoreSearch:true}).then(function(m){var n=upd(r).catch(function(){return m});return m?(e.waitUntil(n),m):n.then(function(x){return x||caches.match("./index.html")})}));return}
+ if(u.hostname=="www.gstatic.com"){e.respondWith(caches.match(r.url,{ignoreVary:true}).then(function(m){return m||upd(r)}))}});
